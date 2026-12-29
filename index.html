@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sonnenwind FM · KI-Musik Webradio</title>
+  <meta name="description" content="24/7 KI-Musik Webradio von Sonnenwind 2008 – Space Ambient, 70s Rock, NDH, Deutsch-Rap, Songwriter &amp; mehr." />
+  <meta name="theme-color" content="#060914" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sonnenwind FM" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-512.png" />
   <style>
     :root {
       --bg-deep: #060914;
@@ -62,15 +70,21 @@
     }
 
     .brand-orb {
-      width: 52px;
-      height: 52px;
+      width: 56px;
+      height: 56px;
       border-radius: 50%;
-      background: radial-gradient(circle at 35% 35%, #fff3b0, #ff9924 55%, #b83200 100%);
-      box-shadow: 0 0 28px rgba(255, 153, 36, 0.65), 0 0 60px rgba(56, 232, 255, 0.25);
-      display: grid;
-      place-items: center;
-      font-size: 22px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 179, 71, 0.55);
+      box-shadow: 0 0 28px rgba(255, 153, 36, 0.55), 0 0 50px rgba(56, 232, 255, 0.25);
       flex-shrink: 0;
+      background: #060914;
+    }
+
+    .brand-orb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
 
     .brand h1 {
@@ -95,7 +109,7 @@
       flex-wrap: wrap;
     }
 
-    .pill-link {
+    .pill-link, .pill-btn {
       text-decoration: none;
       color: var(--text);
       background: rgba(255, 255, 255, 0.08);
@@ -104,13 +118,31 @@
       border-radius: 999px;
       font-size: 0.86rem;
       font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
       transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
 
-    .pill-link:hover {
+    .pill-link:hover, .pill-btn:hover {
       background: rgba(255, 179, 71, 0.2);
       border-color: rgba(255, 179, 71, 0.55);
       transform: translateY(-1px);
+    }
+
+    .pill-btn.install {
+      background: linear-gradient(135deg, rgba(56, 232, 255, 0.22), rgba(39, 153, 255, 0.26));
+      border-color: rgba(56, 232, 255, 0.65);
+      color: #dcf9ff;
+      box-shadow: 0 0 18px rgba(56, 232, 255, 0.2);
+    }
+
+    .pill-btn.install:hover {
+      background: linear-gradient(135deg, #38e8ff, #2799ff);
+      color: #050c1a;
+      border-color: transparent;
     }
 
     .pill-link.primary {
@@ -428,6 +460,69 @@
       color: var(--cyan);
       text-decoration: none;
     }
+
+    /* Install Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 5, 14, 0.76);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      max-width: 440px;
+      width: 100%;
+      background: #0d1428;
+      border: 1px solid rgba(56, 232, 255, 0.4);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal h2 {
+      font-size: 1.2rem;
+      margin-bottom: 10px;
+      color: #ffffff;
+    }
+
+    .modal p, .modal li {
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    .modal ol {
+      margin: 14px 0 20px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .modal strong {
+      color: var(--text);
+    }
+
+    .modal-close {
+      width: 100%;
+      padding: 11px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, #38e8ff, #2799ff);
+      color: #050c1a;
+      font-weight: 800;
+      font-size: 0.94rem;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -436,14 +531,17 @@
   <div class="app">
     <header>
       <div class="brand">
-        <div class="brand-orb">☀️</div>
+        <div class="brand-orb">
+          <img src="./icon-192.png" alt="Sonnenwind FM Logo" />
+        </div>
         <div>
           <h1>SONNENWIND FM</h1>
-          <p>KI-Musik Webradio · powered by @Sonnenwind2008</p>
+          <p>24/7 KI-Musik Webradio · powered by @Sonnenwind2008</p>
         </div>
       </div>
       <div class="header-actions">
-        <a class="pill-link" id="yt-watch-link" href="https://www.youtube.com/@Sonnenwind2008" target="_blank" rel="noopener">↗ Aktuellen Track auf YouTube</a>
+        <button class="pill-btn install" id="btn-install">📲 Als App installieren</button>
+        <a class="pill-link" id="yt-watch-link" href="https://www.youtube.com/@Sonnenwind2008" target="_blank" rel="noopener">↗ Track auf YouTube</a>
         <a class="pill-link primary" href="https://www.youtube.com/channel/UCeOy41_kJ40tFNs0A0z-TNA?sub_confirmation=1" target="_blank" rel="noopener">▶ Kanal abonnieren</a>
       </div>
     </header>
@@ -502,6 +600,16 @@
       Sonnenwind 2008 AI-Musik · Alle Songs direkt gestreamt vom
       <a href="https://www.youtube.com/channel/UCeOy41_kJ40tFNs0A0z-TNA" target="_blank" rel="noopener">offiziellen YouTube-Kanal</a>
     </footer>
+  </div>
+
+  <!-- Install Help Modal (iOS / Fallback) -->
+  <div class="modal-backdrop" id="install-modal" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+    <div class="modal">
+      <h2 id="install-modal-title">📲 Sonnenwind FM als App installieren</h2>
+      <p id="install-modal-intro">Du kannst Sonnenwind FM kostenlos wie eine echte App auf deinem Startbildschirm oder Computer speichern:</p>
+      <ol id="install-steps"></ol>
+      <button class="modal-close" id="modal-close">Verstanden</button>
+    </div>
   </div>
 
   <script>
@@ -575,6 +683,89 @@
     if (window.location.protocol === "file:") {
       document.getElementById("file-warning").style.display = "block";
     }
+
+    // Register Service Worker for PWA installability
+    if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    // PWA Install Button logic
+    let deferredPrompt = null;
+    const installBtn = document.getElementById("btn-install");
+    const installModal = document.getElementById("install-modal");
+    const installSteps = document.getElementById("install-steps");
+
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    if (isStandalone) {
+      installBtn.textContent = "✓ App aktiv";
+      installBtn.disabled = true;
+      installBtn.style.opacity = "0.75";
+      installBtn.style.cursor = "default";
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (!isStandalone) {
+        installBtn.textContent = "📲 Als App installieren";
+      }
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredPrompt = null;
+      installBtn.textContent = "✓ App installiert";
+      installBtn.disabled = true;
+    });
+
+    function showInstallGuide() {
+      const ua = navigator.userAgent || "";
+      const isIOS = /iPhone|iPad|iPod/i.test(ua);
+      const isSafari = /Safari/i.test(ua) && !/Chrome|CriOS|Edg/i.test(ua);
+
+      if (isIOS) {
+        installSteps.innerHTML = `
+          <li>Tippe unten in Safari auf das <strong>Teilen-Symbol</strong> (Quadrat mit Pfeil nach oben ⬆️).</li>
+          <li>Scrolle etwas nach unten und tippe auf <strong>„Zum Home-Bildschirm“</strong>.</li>
+          <li>Tippe oben rechts auf <strong>„Hinzufügen“</strong> – fertig! Sonnenwind FM erscheint mit eigenem Logo als App.</li>
+        `;
+      } else if (isSafari) {
+        installSteps.innerHTML = `
+          <li>Klicke oben in der Safari-Menüleiste auf <strong>Ablage → Zum Dock hinzufügen</strong>.</li>
+          <li>Klicke auf <strong>„Hinzufügen“</strong> – schon öffnet sich Sonnenwind FM als eigene Mac-App im Dock!</li>
+        `;
+      } else {
+        installSteps.innerHTML = `
+          <li>Klicke oben rechts in der Adressleiste von Chrome/Edge auf das kleine <strong>Installieren-Symbol</strong> (Monitor mit Pfeil) oder öffne das <strong>⋮ Menü</strong>.</li>
+          <li>Wähle <strong>„Sonnenwind FM installieren“</strong> (bzw. <em>„Speichern und teilen → Seite als App installieren“</em>).</li>
+          <li>Bestätige mit <strong>„Installieren“</strong> – fertig!</li>
+        `;
+      }
+      installModal.classList.add("open");
+    }
+
+    installBtn.addEventListener("click", async () => {
+      if (isStandalone) return;
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          installBtn.textContent = "✓ App installiert";
+          installBtn.disabled = true;
+        }
+        deferredPrompt = null;
+      } else {
+        showInstallGuide();
+      }
+    });
+
+    document.getElementById("modal-close").addEventListener("click", () => {
+      installModal.classList.remove("open");
+    });
+    installModal.addEventListener("click", (e) => {
+      if (e.target === installModal) installModal.classList.remove("open");
+    });
 
     // Build visualizer bars
     const vizEl = document.getElementById("visualizer");

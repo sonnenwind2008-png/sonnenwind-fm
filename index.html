@@ -798,12 +798,23 @@
     let isPlaying = false;
     let shuffleOn = true;
     let activeIndex = 0;
+    let loadedPlaylistId = null;
+    let prevPlaylistSig = null;
+    let wantAutoPlay = false;
+    let pendingSwitchOnReady = false;
+    let switchToken = 0;
+    let switchWatchdog = null;
+    let stationButtons = [];
 
     const listEl = document.getElementById("station-list");
-    function renderStations() {
+    function initStations() {
       listEl.innerHTML = "";
+      stationButtons = [];
+      const countEl = document.getElementById("station-count");
+      if (countEl) countEl.textContent = `${STATIONS.length} Kanäle`;
       STATIONS.forEach((st, idx) => {
         const btn = document.createElement("button");
+        btn.type = "button";
         btn.className = "station-btn" + (idx === activeIndex ? " selected" : "");
         btn.innerHTML = `
           <div class="station-left">
@@ -817,6 +828,7 @@
         `;
         btn.addEventListener("click", () => selectStation(idx, true));
         listEl.appendChild(btn);
+        stationButtons.push(btn);
       });
     }
 
@@ -825,24 +837,190 @@
       document.getElementById("active-station-name").textContent = `${st.icon} ${st.name}`;
       document.getElementById("active-station-desc").textContent = st.desc;
       document.getElementById("freq-display").textContent = `${st.freq} · ${st.name.toUpperCase()}`;
-      renderStations();
+      stationButtons.forEach((btn, idx) => {
+        btn.classList.toggle("selected", idx === activeIndex);
+      });
+    }
+
+    function getPlaylistSignature() {
+      try {
+        if (!player || !player.getPlaylist) return null;
+        const list = player.getPlaylist();
+        if (Array.isArray(list) && list.length > 0) return list.slice(0, 5).join(",");
+      } catch (_) {}
+      return null;
+    }
+
+    function playNextTrack() {
+      if (!playerReady || !player) return;
+      if (shuffleOn && player.getPlaylist && player.playVideoAt) {
+        const list = player.getPlaylist();
+        if (Array.isArray(list) && list.length > 1) {
+          const cur = player.getPlaylistIndex ? player.getPlaylistIndex() : 0;
+          let nextIdx = cur;
+          while (nextIdx === cur) {
+            nextIdx = Math.floor(Math.random() * list.length);
+          }
+          player.playVideoAt(nextIdx);
+          return;
+        }
+      }
+      if (player.nextVideo) player.nextVideo();
+    }
+
+    function clearWatchdog() {
+      if (switchWatchdog) {
+        clearTimeout(switchWatchdog);
+        switchWatchdog = null;
+      }
+    }
+
+    function mountPlayer(playlistId, autoPlay) {
+      clearWatchdog();
+      playerReady = false;
+      loadedPlaylistId = playlistId;
+      prevPlaylistSig = null;
+      const currentToken = switchToken;
+      if (player && typeof player.destroy === "function") {
+        try { player.destroy(); } catch (_) {}
+      }
+      const wrap = document.querySelector(".player-frame-wrap");
+      wrap.innerHTML = '<div id="yt-player"></div>';
+
+      const vars = {
+        listType: "playlist",
+        list: playlistId,
+        autoplay: autoPlay ? 1 : 0,
+        playsinline: 1,
+        rel: 0,
+        modestbranding: 1
+      };
+      if (window.location.protocol.startsWith("http")) {
+        vars.origin = window.location.origin;
+      }
+
+      player = new YT.Player("yt-player", {
+        height: "100%",
+        width: "100%",
+        playerVars: vars,
+        events: {
+          onReady: () => {
+            if (currentToken !== switchToken) return;
+            playerReady = true;
+            const vol = Number(document.getElementById("volume").value || 80);
+            player.setVolume(vol);
+
+            // If user clicked another station before initial player was ready, switch immediately!
+            if (pendingSwitchOnReady) {
+              pendingSwitchOnReady = false;
+              const target = STATIONS[activeIndex];
+              if (target.playlistId !== playlistId) {
+                loadStationIntoPlayer(target, wantAutoPlay);
+                return;
+              }
+            }
+
+            if (autoPlay) {
+              player.playVideo();
+            } else {
+              syncTrackInfo();
+            }
+          },
+          onStateChange: (e) => {
+            if (currentToken !== switchToken) return;
+            const targetPlaylist = STATIONS[activeIndex].playlistId;
+            const sig = getPlaylistSignature();
+
+            if (e.data === YT.PlayerState.CUED) {
+              if (wantAutoPlay) player.playVideo();
+              syncTrackInfo();
+            } else if (e.data === YT.PlayerState.PLAYING) {
+              // If YouTube resumed the OLD playlist instead of switching, force-remount target playlist
+              if (prevPlaylistSig && sig && sig === prevPlaylistSig && loadedPlaylistId !== targetPlaylist) {
+                mountPlayer(targetPlaylist, true);
+                return;
+              }
+              if (sig && sig !== prevPlaylistSig) {
+                loadedPlaylistId = targetPlaylist;
+                prevPlaylistSig = null;
+              }
+              clearWatchdog();
+              setPlayingState(true);
+              syncTrackInfo();
+            } else if (e.data === YT.PlayerState.PAUSED) {
+              setPlayingState(false);
+            } else if (e.data === YT.PlayerState.BUFFERING) {
+              document.getElementById("status-text").textContent = "LÄDT…";
+            } else if (e.data === YT.PlayerState.ENDED) {
+              playNextTrack();
+            }
+          },
+          onError: () => {
+            if (currentToken !== switchToken) return;
+            if (playerReady && player) {
+              setTimeout(() => {
+                if (currentToken === switchToken && playerReady) playNextTrack();
+              }, 400);
+            }
+          }
+        }
+      });
+    }
+
+    function loadStationIntoPlayer(st, autoPlay) {
+      clearWatchdog();
+      const currentToken = switchToken;
+      const oldSig = getPlaylistSignature();
+      prevPlaylistSig = (loadedPlaylistId && loadedPlaylistId !== st.playlistId) ? oldSig : null;
+
+      document.getElementById("track-title").textContent = "Verbinde mit Sender…";
+      document.getElementById("status-text").textContent = "WECHSELT…";
+
+      try {
+        if (player.stopVideo) player.stopVideo();
+        // Direct synchronous playlist load inside click handler (preserves user gesture)
+        player.loadPlaylist({
+          listType: "playlist",
+          list: st.playlistId,
+          index: 0,
+          startSeconds: 0
+        });
+        if (autoPlay && player.playVideo) {
+          player.playVideo();
+        }
+      } catch (_) {
+        mountPlayer(st.playlistId, autoPlay);
+        return;
+      }
+
+      // Safety watchdog: if YouTube's loadPlaylist silently ignored the 1st switch
+      // (playlist signature unchanged after 900ms), remount cleanly with target playlist.
+      switchWatchdog = setTimeout(() => {
+        if (currentToken !== switchToken) return;
+        const curSig = getPlaylistSignature();
+        const state = (player && player.getPlayerState) ? player.getPlayerState() : -1;
+        if (prevPlaylistSig && curSig === prevPlaylistSig) {
+          mountPlayer(st.playlistId, autoPlay);
+        } else if (autoPlay && state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.BUFFERING) {
+          if (player && player.playVideo) player.playVideo();
+        }
+      }, 900);
     }
 
     function selectStation(idx, autoPlay) {
       activeIndex = idx;
+      wantAutoPlay = Boolean(autoPlay);
+      switchToken += 1;
       updateStationUI();
-      if (!playerReady || !player) return;
+
       const st = STATIONS[activeIndex];
-      document.getElementById("track-title").textContent = "Verbinde mit Sender…";
-      player.loadPlaylist({
-        listType: "playlist",
-        list: st.playlistId,
-        index: 0
-      });
-      setTimeout(() => {
-        if (player && player.setShuffle) player.setShuffle(shuffleOn);
-        if (autoPlay && player && player.playVideo) player.playVideo();
-      }, 450);
+      if (!playerReady || !player) {
+        pendingSwitchOnReady = true;
+        document.getElementById("track-title").textContent = "Verbinde mit Sender…";
+        return;
+      }
+
+      loadStationIntoPlayer(st, wantAutoPlay);
     }
 
     function syncTrackInfo() {
@@ -879,45 +1057,22 @@
 
     window.onYouTubeIframeAPIReady = function () {
       const first = STATIONS[activeIndex];
-      player = new YT.Player("yt-player", {
-        height: "100%",
-        width: "100%",
-        playerVars: {
-          listType: "playlist",
-          list: first.playlistId,
-          autoplay: 0,
-          rel: 0,
-          modestbranding: 1
-        },
-        events: {
-          onReady: () => {
-            playerReady = true;
-            player.setVolume(80);
-            player.setShuffle(shuffleOn);
-            syncTrackInfo();
-          },
-          onStateChange: (e) => {
-            if (e.data === YT.PlayerState.PLAYING) {
-              setPlayingState(true);
-              syncTrackInfo();
-            } else if (e.data === YT.PlayerState.PAUSED) {
-              setPlayingState(false);
-            } else if (e.data === YT.PlayerState.BUFFERING) {
-              document.getElementById("status-text").textContent = "LÄDT…";
-            }
-          }
-        }
-      });
+      mountPlayer(first.playlistId, wantAutoPlay);
     };
 
     document.getElementById("btn-play").addEventListener("click", () => {
       if (!playerReady) return;
-      if (isPlaying) player.pauseVideo();
-      else player.playVideo();
+      if (isPlaying) {
+        wantAutoPlay = false;
+        player.pauseVideo();
+      } else {
+        wantAutoPlay = true;
+        player.playVideo();
+      }
     });
 
     document.getElementById("btn-next").addEventListener("click", () => {
-      if (playerReady) player.nextVideo();
+      playNextTrack();
     });
 
     document.getElementById("btn-prev").addEventListener("click", () => {
@@ -927,7 +1082,6 @@
     document.getElementById("btn-shuffle").addEventListener("click", (e) => {
       shuffleOn = !shuffleOn;
       e.currentTarget.classList.toggle("active", shuffleOn);
-      if (playerReady) player.setShuffle(shuffleOn);
     });
 
     document.getElementById("volume").addEventListener("input", (e) => {
@@ -982,6 +1136,7 @@
     }
     drawStars();
 
+    initStations();
     updateStationUI();
   </script>
 </body>

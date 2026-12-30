@@ -1,4 +1,4 @@
-const CACHE_NAME = "sonnenwind-fm-v1";
+const CACHE_NAME = "sonnenwind-fm-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
